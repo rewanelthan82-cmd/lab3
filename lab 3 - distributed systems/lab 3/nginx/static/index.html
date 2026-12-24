@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Haystack Distributed Photo Store</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1>Haystack File System</h1>
+        <p class="subtitle">Distributed Photo Object Store &mdash; Go &bull; NGINX &bull; MongoDB &bull; Redis &bull; Append-Only Volume Store</p>
+      </div>
+      <div class="status-pills">
+        <span id="pill-dir" class="pill pill-muted">Directory Tier: Checking...</span>
+        <span id="pill-store" class="pill pill-muted">Store Tier: Checking...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Upload & Quick Actions -->
+    <section class="grid-two">
+      <div class="card">
+        <h2>1. Upload Photo</h2>
+        <p class="hint">Uploads flow through NGINX &rarr; Directory Service (allocates ID &amp; cookie, saves metadata in MongoDB) &rarr; Store Service (appends binary needle to <code>.haystack</code> volume).</p>
+        <form id="upload-form" class="upload-form">
+          <input type="file" id="photo-input" accept="image/*" required />
+          <button type="submit" class="btn btn-primary" id="upload-btn">Upload to Haystack</button>
+        </form>
+        <div id="upload-result" class="log-box hidden"></div>
+      </div>
+
+      <div class="card">
+        <h2>2. Live Cluster Telemetry</h2>
+        <div class="telemetry-grid">
+          <div class="metric-box">
+            <div class="metric-label">Directory Cache</div>
+            <div class="metric-value" id="dir-cache-stat">--</div>
+            <div class="metric-sub" id="dir-cache-sub">Redis</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Photo Cache</div>
+            <div class="metric-value" id="photo-cache-stat">--</div>
+            <div class="metric-sub" id="photo-cache-sub">Redis</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Directory DB (MongoDB)</div>
+            <div class="metric-value" id="mongo-stat">--</div>
+            <div class="metric-sub" id="mongo-sub">Active / Deleted</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Store Node</div>
+            <div class="metric-value" id="store-node-stat">--</div>
+            <div class="metric-sub" id="store-node-sub">Endpoint</div>
+          </div>
+        </div>
+        <div class="actions-row">
+          <button class="btn btn-secondary" id="btn-refresh">Refresh Stats</button>
+          <button class="btn btn-secondary" id="btn-flush-dir">Flush Directory Cache</button>
+          <button class="btn btn-secondary" id="btn-flush-photo">Flush Photo Cache</button>
+          <button class="btn btn-danger-outline" id="btn-flush-all">Flush Both Caches</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Haystack Two-Step Inspector -->
+    <section class="card" id="inspector-section">
+      <div class="section-header">
+        <h2>3. Two-Step Haystack Read Inspector</h2>
+        <div class="actions-row">
+          <button class="btn btn-primary" id="btn-refetch" disabled>Re-Fetch Selected Photo (Test Cache HIT)</button>
+          <button class="btn btn-danger" id="btn-delete-selected" disabled>Soft-Delete Selected</button>
+        </div>
+      </div>
+      <div id="inspector-empty" class="empty-state">
+        Select any photo from the gallery below to observe Step 1 (Directory Lookup + Directory Redis Cache) and Step 2 (Direct Store Fetch + Photo Redis Cache).
+      </div>
+      <div id="inspector-body" class="inspector-grid hidden">
+        <div class="preview-frame">
+          <img id="inspector-img" alt="Selected Haystack Photo" />
+        </div>
+        <div class="trace-panel">
+          <div class="trace-step">
+            <div class="trace-title">
+              <span>Step 1: Directory Lookup (Directory Tier)</span>
+              <span id="badge-dir-cache" class="badge">--</span>
+            </div>
+            <pre id="trace-dir" class="code-block"></pre>
+          </div>
+          <div class="trace-step">
+            <div class="trace-title">
+              <span>Step 2: Haystack Store Fetch (Store Tier)</span>
+              <span id="badge-photo-cache" class="badge">--</span>
+            </div>
+            <pre id="trace-store" class="code-block"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Photo Gallery -->
+    <section class="card">
+      <div class="section-header">
+        <h2>4. Stored Photos</h2>
+        <span id="photo-count" class="muted">0 photos</span>
+      </div>
+      <div id="gallery" class="gallery-grid"></div>
+    </section>
+
+    <!-- Volume Table & Compaction -->
+    <section class="card">
+      <div class="section-header">
+        <h2>5. Haystack Append-Only Volumes</h2>
+        <span class="muted">Soft deletes mark flags on disk; Compact rewrites active needles to reclaim space</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Volume ID</th>
+              <th>Store Node</th>
+              <th>File Size</th>
+              <th>Active Needles</th>
+              <th>Deleted Needles</th>
+              <th>Wasted Space</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="volumes-tbody">
+            <tr><td colspan="8" class="muted">Loading volumes...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

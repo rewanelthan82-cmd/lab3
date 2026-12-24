@@ -1,0 +1,102 @@
+# Haystack File System: Go + Docker Compose Stack
+# Runs all 6 containerized Haystack services on a Docker bridge network:
+#   - Directory Tier: NGINX Reverse Proxy, Go Directory Service, MongoDB, Directory Redis Cache
+#   - Store Tier:     Go Photo Store Service, Photo Redis Cache, `.haystack` volume storage
+#
+# Usage:
+#   docker compose up --build -d
+
+services:
+  # ---------- Directory & Front-End Tier ----------
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: haystack-nginx
+    ports:
+      - "${NGINX_PORT:-8080}:80"
+    environment:
+      DIRECTORY_HOST: directory-service
+      DIRECTORY_PORT: "8000"
+      STORE_HOST: store-service
+      STORE_PORT: "9000"
+      NGINX_ENVSUBST_FILTER: "^(DIRECTORY_HOST|DIRECTORY_PORT|STORE_HOST|STORE_PORT)$"
+    volumes:
+      - ./nginx/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/static:/usr/share/nginx/html:ro
+    depends_on:
+      - directory-service
+      - store-service
+    networks:
+      - haystack-net
+
+  directory-service:
+    build:
+      context: .
+      dockerfile: cmd/directory/Dockerfile
+    container_name: haystack-directory
+    environment:
+      DIRECTORY_NODE_NAME: "${DIRECTORY_NODE_NAME:-directory-node}"
+      MONGO_URI: "mongodb://mongodb:27017"
+      MONGO_DB: "haystack_directory"
+      DIRECTORY_CACHE_HOST: "directory-cache"
+      DIRECTORY_CACHE_PORT: "6379"
+      STORE_HOST: "store-service"
+      STORE_PORT: "9000"
+      STORE_NODE_NAME: "${STORE_NODE_NAME:-store-node-1}"
+      DEFAULT_VOLUME_IDS: "${DEFAULT_VOLUME_IDS:-1,2}"
+    depends_on:
+      - mongodb
+      - directory-cache
+      - store-service
+    networks:
+      - haystack-net
+
+  mongodb:
+    image: mongo:7
+    container_name: haystack-mongodb
+    volumes:
+      - haystack_mongo_data:/data/db
+    networks:
+      - haystack-net
+
+  directory-cache:
+    image: redis:7-alpine
+    container_name: haystack-directory-cache
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    networks:
+      - haystack-net
+
+  # ---------- Photo Store & Photo Cache Tier ----------
+  store-service:
+    build:
+      context: .
+      dockerfile: cmd/store/Dockerfile
+    container_name: haystack-store
+    ports:
+      - "${STORE_PORT:-9000}:9000"
+    environment:
+      STORE_NODE_NAME: "${STORE_NODE_NAME:-store-node-1}"
+      STORE_DATA_DIR: "/data/volumes"
+      PHOTO_CACHE_HOST: "photo-cache"
+      PHOTO_CACHE_PORT: "6379"
+      DEFAULT_VOLUME_IDS: "${DEFAULT_VOLUME_IDS:-1,2}"
+    volumes:
+      - haystack_store_volumes:/data/volumes
+    depends_on:
+      - photo-cache
+    networks:
+      - haystack-net
+
+  photo-cache:
+    image: redis:7-alpine
+    container_name: haystack-photo-cache
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    networks:
+      - haystack-net
+
+volumes:
+  haystack_mongo_data:
+  haystack_store_volumes:
+
+networks:
+  haystack-net:
+    driver: bridge
